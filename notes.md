@@ -1,44 +1,31 @@
-09/11/2026
+## Lab EC2 – Comandos de diagnóstico
 
-Mission 01
+| Comando                   | Qué muestra                 | Mi resultado                                                                   |
+| ------------------------- | ---------------------------- | ------------------------------------------------------------------------------ |
+| `ip addr`               | IP de las tarjetas de red    | `10.0.1.155/24` en `ens5` → solo IP **privada**                     |
+| `ip route`              | Tabla de rutas               | `default via 10.0.1.1` → router de la VPC (base subred **+1**)        |
+| `curl -s ifconfig.me`   | IP con la que me ve internet | `3.133.79.121` → IP **pública**                                      |
+| `dig amazon.com`        | Resolución DNS              | `NOERROR`, responde `10.0.0.2:53` → DNS de la VPC (base VPC **+2**) |
+| `sudo ss -tulpn`        | Puertos escuchando           | `:22` sshd (SSH) · `:80` httpd (Apache)                                   |
+| `traceroute -n 8.8.8.8` | Saltos hasta internet        | 1er salto ≈ `10.0.1.1` (instalar: `sudo dnf install -y traceroute`)       |
 
-Reserved IP	Purpose
-10.0.1.0	Network address
-10.0.1.1	VPC router
-10.0.1.2	Reserved by AWS (DNS-related reservation)
-10.0.1.3	Reserved for future use
-10.0.1.255	Broadcast address
+## IP reservadas por AWS en cada subred
 
+- `.0` → red
+- `.1` → router de la VPC
+- `.2` → DNS
+- `.3` → reservada
+- `.255` → broadcast (no se usa)
 
-These are the three official private IPv4 ranges
-Private range	CIDR
-10.0.0.0 – 10.255.255.255	/8
-172.16.0.0 – 172.31.255.255	/12
-192.168.0.0 – 192.168.255.255	/16
+## Reto: ¿por qué `ip addr` no muestra la IP pública?
 
-
-However, there are other special IPv4 ranges, such as: 
-127.0.0.0/8 → Loopback (localhost).
-169.254.0.0/16 → Link-local addresses.
-100.64.0.0/10 → Shared addresses, commonly used for Carrier-Grade NAT.
-
-
-CIDR: Classless Inter-Domain Routing
-It's a method for defining IP address ranges and routing networks.
-Size	CIDR	Total IP addresses
-Smallest	/28	16
-Largest	/16	65,536
+- La instancia **solo conoce su IP privada** (10.0.1.155).
+- El **Internet Gateway hace NAT 1:1**:
+  - Salida: 10.0.1.155 → 3.133.79.121
+  - Entrada: 3.133.79.121 → 10.0.1.155
+- Por eso: `ip addr` = privada | `curl ifconfig.me` = pública.
 
 
+## NACL vs grupo de seguridad
 
-Mission 02
-
-AWS uses a rule called Longest Prefix Match: when multiple routes match an IP address, AWS chooses the one with the largest prefix lenght (/16 instead of /0)
-
-A public subnet is a subnet whose associated route table contains a route to an Internet Gateway. To actually communicate with the internet over IPv4, an EC2 instance also needs a public IPv4 address and appropriate security rules.
-
-
-
-Mission 03
-
-
+El grupo de seguridad es stateful: recuerda las conexiones, así que si permito la entrada por el 80, la respuesta sale sola. La NACL es stateless: no recuerda nada y revisa la ida y la vuelta por separado. Por eso, además de permitir la entrada al puerto 80, tuve que permitir la salida a los puertos 1024-65535, que es por donde viaja la respuesta hacia el puerto temporal que abre el navegador del cliente. Si la salida solo permite el 80, la respuesta se bloquea y el navegador muestra ERR_CONNECTION_TIMED_OUT.
